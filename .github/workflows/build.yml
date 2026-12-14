@@ -1,0 +1,36 @@
+
+name: Build PGEN
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ps2dev/ps2dev:v1.0
+
+    steps:
+      - name: Install dependencies
+        run: |
+          apk add --no-cache build-base git zip
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build PGEN
+        run: |
+          make -C ps2
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pgen-build
+          path: |
+            ps2/**/*.elf
+            ps2/**/*.iso
+            ps2/**/*.bin
+            ps2/**/*.zip
+          if-no-files-found: error
