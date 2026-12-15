@@ -10,6 +10,7 @@ IOP_BIN = ../../static-data/sjpcm.irx
 IOP_OBJS = sjpcm_irx.o hw.o imports.o
 
 PS2LIB	= $(PS2DEV)/ps2sdk
+ECHO	= echo
 
 
 all: $(IOP_BIN)

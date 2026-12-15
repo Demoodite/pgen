@@ -9,8 +9,8 @@ IOP_BIN = ../../static-data/cdvd.irx
 
 PS2LIB	= $(PS2DEV)/ps2sdk
 
-#IOP_OBJS = cdvd_iop.o iop_cdvdman.o
-IOP_OBJS = cdvd_iop.o
+IOP_OBJS = cdvd_iop.o iop_cdvdman.o imports.o
+ECHO = echo
 
 
 all: $(IOP_BIN)

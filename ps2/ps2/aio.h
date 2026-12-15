@@ -105,7 +105,7 @@ class mcIO : public abstractIO {
 
 		int tocEntryCompare(char* filename, const char* extensions);
 
-		mcTable *mcEntries;
+		sceMcTblGetDir *mcEntries;
 		int port;
 };
 
