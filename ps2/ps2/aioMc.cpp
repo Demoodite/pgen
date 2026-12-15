@@ -27,7 +27,7 @@ mcIO::mcIO(int port, int maxEntries)
 		return;
 	}
 */
-	mcEntries = (mcTable *)memalign(64, sizeof(mcTable) * maxEntries);
+	mcEntries = (sceMcTblGetDir *)memalign(64, sizeof(sceMcTblGetDir) * maxEntries);
 	if(!mcEntries)
 		guiFatalError("Failed to allocate memory!");
 
@@ -208,17 +208,17 @@ int mcIO::getdir(const char *name, const char *extensions, t_aioDent dentBuf[], 
 	{
 		//printf("mcEntries[%d].name = %s\n", i, mcEntries[i].name);
 
-		if(strcmp((char *)mcEntries[i].name, "."))
+		if(strcmp((char *)mcEntries[i].EntryName, "."))
 		{
-			if(	(tocEntryCompare((char *)mcEntries[i].name, extensions)) ||
-				(mcEntries[i].attrFile & MC_ATTR_SUBDIR) )
+			if(	(tocEntryCompare((char *)mcEntries[i].EntryName, extensions)) ||
+				(mcEntries[i].AttrFile & MC_ATTR_SUBDIR) )
 			{
-				strncpy(dentBuf[count].name, (char *)mcEntries[i].name, 256);
+				strncpy(dentBuf[count].name, (char *)mcEntries[i].EntryName, 256);
 				dentBuf[count].name[255] = '\0'; // for safety
 				dentBuf[count].attrib = 0;
-				if(mcEntries[i].attrFile & MC_ATTR_SUBDIR)
+				if(mcEntries[i].AttrFile & MC_ATTR_SUBDIR)
 					dentBuf[count].attrib |= AIO_ATTRIB_DIR;
-				dentBuf[count].size = mcEntries[i].fileSizeByte;
+				dentBuf[count].size = mcEntries[i].FileSizeByte;
 
 //				printf("dentBuf[%d].name = %s\n", count, dentBuf[count].name);
 
@@ -245,12 +245,12 @@ int mcIO::getstat(const char *name, t_aioDent *dent)
 	if(rv <= 0)
 		return -1;
 
-	strncpy(dent->name, (char *)mcEntries[0].name, 256);
+	strncpy(dent->name, (char *)mcEntries[0].EntryName, 256);
 	dent->name[255] = '\0'; // for safety
 	dent->attrib = 0;
-	if(mcEntries[0].attrFile & MC_ATTR_SUBDIR)
+	if(mcEntries[0].AttrFile & MC_ATTR_SUBDIR)
 		dent->attrib |= AIO_ATTRIB_DIR;
-	dent->size = mcEntries[0].fileSizeByte;
+	dent->size = mcEntries[0].FileSizeByte;
 
 	return 0;
 }

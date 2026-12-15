@@ -10,7 +10,7 @@ mcSaver::mcSaver(const char *savePath, abstractIO *saverAIO)
 
 int mcSaver::checkSaveExist()
 {
-	mcTable mcdir;	// Will be aligned
+	sceMcTblGetDir mcdir;	// Will be aligned
 	int ret;
 	
 	mcGetDir(0, 0, savePath, 0, 1, &mcdir);

@@ -1,5 +1,5 @@
 #include <tamtypes.h>
-#include <sifdma.h>
+#include <sifman.h>
 #include "sifrpc.h"
 #include <loadcore.h>
 #include <thsemap.h>
@@ -7,7 +7,6 @@
 #include <thbase.h>
 #include <sifcmd.h>
 #include <ioman.h>
-#include "ps2lib_ioman.h"
 #include <sysclib.h>
 #include <stdio.h>
 #include <sysmem.h>
@@ -137,6 +136,7 @@ struct fdtable
 	int fileSize;
 	int LBA;
 	int filePos;
+	iop_file_t *iop_file;
 };
 
 
@@ -174,15 +174,22 @@ static struct fdtable fd_table[16];
 static int fd_used[16];
 static int files_open;
 
-static struct fileio_driver file_driver;
+static iop_device_ops_t cdvd_device_ops;
+static iop_device_t cdvd_device;
 
 /* Filing-system exported functions */
-void CDVD_init( struct fileio_driver *driver);
+int CDVD_init(iop_device_t *driver);
 int CDVD_open( int kernel_fd, char *name, int mode);
 int CDVD_lseek(int kernel_fd, int offset, int whence);
 int CDVD_read( int kernel_fd, char * buffer, int size );
 int CDVD_write( int fd, char * buffer, int size );
 int CDVD_close( int kernel_fd);
+int CDVD_ioman_open(iop_file_t *file, const char *name, int mode);
+int CDVD_ioman_close(iop_file_t *file);
+int CDVD_ioman_read(iop_file_t *file, void *buffer, int size);
+int CDVD_ioman_write(iop_file_t *file, void *buffer, int size);
+int CDVD_ioman_lseek(iop_file_t *file, int offset, int whence);
+int CDVD_ioman_fd(iop_file_t *file);
 
 /* RPC exported functions */
 int CDVD_findfile(const char* fname, struct TocEntry* tocEntry);
@@ -283,27 +290,18 @@ int ReadSect(u32 lsn, u32 sectors, void *buf, CdRMode *mode)
 * used to provide a standard filesystem interface. There is  *
 * no need to export these functions for calling via RPC      *
 *************************************************************/
-int dummy()
-{
-	#ifdef DEBUG
-		printf("CDVD: dummy function called\n");
-	#endif
-
-	return -5;
-}
-
-void CDVD_init( struct fileio_driver *driver)
+int CDVD_init(iop_device_t *driver)
 {
 	printf("CDVD: CDVD Filesystem v1.15\n");
 	printf("by A.Lee (aka Hiryu) & Nicholas Van Veen (aka Sjeep)\n");
-	printf("CDVD: Initializing '%s' file driver.\n", driver->device);
+	printf("CDVD: Initializing '%s' file driver.\n", driver->name);
 
 	CdInit(0);
 
 	memset(fd_table,0,sizeof(fd_table));
 	memset(fd_used,0,16*4);
 
-	return;
+	return 0;
 }
 
 
@@ -350,6 +348,7 @@ int CDVD_open( int kernel_fd, char *name, int mode)
 	fd_table[j].fileSize = tocEntry.fileSize;
 	fd_table[j].LBA = tocEntry.fileLBA;
 	fd_table[j].filePos = 0;
+	fd_table[j].iop_file = NULL;
 
 	#ifdef DEBUG
 		printf("tocEntry.fileSize = %d\n",tocEntry.fileSize);
@@ -552,17 +551,71 @@ int CDVD_close( int kernel_fd)
 	#endif
 
 	fd_used[i] = 0;
+	fd_table[i].iop_file = NULL;
 	files_open--;
 
     return 0;
 }
 
+int CDVD_ioman_fd(iop_file_t *file)
+{
+	int i;
 
-static void *filedriver_functarray[16];
+	for(i = 0; i < 16; i++)
+	{
+		if(fd_used[i] && fd_table[i].iop_file == file)
+			return fd_table[i].fd;
+	}
+
+	return -1;
+}
+
+int CDVD_ioman_open(iop_file_t *file, const char *name, int mode)
+{
+	int i;
+	int fd;
+	int result;
+
+	for(i = 0; i < 16; i++)
+	{
+		if(!fd_used[i])
+			break;
+	}
+
+	if(i >= 16)
+		return -1;
+
+	fd = i + 1;
+	result = CDVD_open(fd, (char *)name, mode);
+	if(result < 0)
+		return result;
+
+	fd_table[i].iop_file = file;
+	return 0;
+}
+
+int CDVD_ioman_close(iop_file_t *file)
+{
+	return CDVD_close(CDVD_ioman_fd(file));
+}
+
+int CDVD_ioman_read(iop_file_t *file, void *buffer, int size)
+{
+	return CDVD_read(CDVD_ioman_fd(file), buffer, size);
+}
+
+int CDVD_ioman_write(iop_file_t *file, void *buffer, int size)
+{
+	return CDVD_write(CDVD_ioman_fd(file), buffer, size);
+}
+
+int CDVD_ioman_lseek(iop_file_t *file, int offset, int whence)
+{
+	return CDVD_lseek(CDVD_ioman_fd(file), offset, whence);
+}
 
 int _start( int argc, char **argv)
 {
-	int	i;
 	struct _iop_thread param;
 	int th;
 
@@ -584,25 +637,21 @@ int _start( int argc, char **argv)
 	cdReadMode.spindlctrl = CdSpinStm;
 	cdReadMode.datapattern = CdSecS2048;
 
-	// setup the file_driver structure
-	file_driver.device = "cdfs";
-	file_driver.xx1 = 16;
-	file_driver.version = 1;
-	file_driver.description = "CDVD Filedriver";
-	file_driver.function_list = filedriver_functarray;
+	cdvd_device_ops.init = CDVD_init;
+	cdvd_device_ops.open = CDVD_ioman_open;
+	cdvd_device_ops.close = CDVD_ioman_close;
+	cdvd_device_ops.read = CDVD_ioman_read;
+	cdvd_device_ops.write = CDVD_ioman_write;
+	cdvd_device_ops.lseek = CDVD_ioman_lseek;
+	cdvd_device.name = "cdfs";
+	cdvd_device.type = IOP_DT_FS;
+	cdvd_device.version = 1;
+	cdvd_device.desc = "CDVD Filedriver";
+	cdvd_device.ops = &cdvd_device_ops;
 
-	for (i=0;i < 16; i++)
-		filedriver_functarray[i] = dummy;
-
-	filedriver_functarray[ FIO_INITIALIZE ] = CDVD_init;
-	filedriver_functarray[ FIO_OPEN ] = CDVD_open;
-	filedriver_functarray[ FIO_CLOSE ] = CDVD_close;
-	filedriver_functarray[ FIO_READ ] = CDVD_read;
-	filedriver_functarray[ FIO_WRITE ] = CDVD_write;
-	filedriver_functarray[ FIO_SEEK ] = CDVD_lseek;
-
-	FILEIO_del( "cdfs");
-	FILEIO_add( &file_driver);
+	DelDrv("cdfs");
+	if(AddDrv(&cdvd_device) < 0)
+		return 1;
 
 	param.attr         = TH_C;
 	param.thread       = (void*)CDVD_Thread;
