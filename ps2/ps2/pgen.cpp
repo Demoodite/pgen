@@ -37,6 +37,7 @@ t_pgenRuntimeSetting pgenRuntimeSetting = {
 int pgenRunning;
 volatile int pgenState = PGEN_STATE_GUI;
 int pgenOptionsChanged = 0;
+int pgenCdvdEnabled = 1;
 
 pgenRom *currentRom = NULL;
 
@@ -53,6 +54,8 @@ u8 cdvdIrx2[102400];
 extern "C" void _init();
 void initialise();
 void loadModules();
+void loadCdvdModule();
+int loadCdvdConfig();
 void loadHddModules();
 void postEmulationProcess();
 void preEmulationProcess();
@@ -87,7 +90,8 @@ int main(int argc, char *argv[])
 			continue;
 		}
 
-		CDVD_Stop();
+		if(pgenCdvdEnabled)
+			CDVD_Stop();
 		preEmulationProcess();
 
 		while(pgenRunning)
@@ -160,7 +164,13 @@ void initialise()
 
 	mcInit(MC_TYPE_XMC);
 
-	CDVD_Init();
+	pgenCdvdEnabled = !loadCdvdConfig();
+	if(pgenCdvdEnabled)
+	{
+		loadCdvdModule();
+		CDVD_Init();
+	}
+
 	initMods();
 	playNextMod();
 
@@ -234,11 +244,6 @@ void loadModules()
 
 	loadModuleBuffer(freesdIrx, 102400, 0, NULL);
 //	SifLoadModule("rom0:LIBSD", 0, NULL);
-#ifndef LIBCDVD_HOST
-	loadModuleBuffer(cdvdIrx, 102400, 0, NULL);
-#else
-	loadModuleBuffer(cdvdIrx2, 102400, 0, NULL);
-#endif
 	loadModuleBuffer(sjpcmIrx, 102400, 0, NULL);
 	loadModuleBuffer(amigamodIrx, 102400, 0, NULL);
 	loadModuleBuffer(poweroffIrx, 102400 , 0, NULL);
@@ -248,6 +253,53 @@ void loadModules()
 	loadModuleBuffer(usbdIrx, size_usbdIrx, 0, NULL);
 	loadModuleBuffer(usb_massIrx, size_usb_massIrx, 0, NULL);
 
+}
+
+void loadCdvdModule()
+{
+#ifndef LIBCDVD_HOST
+	loadModuleBuffer(cdvdIrx, 102400, 0, NULL);
+#else
+	loadModuleBuffer(cdvdIrx2, 102400, 0, NULL);
+#endif
+}
+
+int loadCdvdConfig()
+{
+	char config[256];
+	int fd = fioOpen("mc0:/pgen.cfg", O_RDONLY);
+	if(fd < 0)
+		return 0;
+
+	int bytesRead = fioRead(fd, config, sizeof(config) - 1);
+	fioClose(fd);
+	if(bytesRead <= 0)
+		return 0;
+	config[bytesRead] = '\0';
+
+	char *line = config;
+	while(*line)
+	{
+		while(*line == ' ' || *line == '\t' || *line == '\r' || *line == '\n')
+			line++;
+		if(*line == '\0')
+			break;
+
+		char *end = strpbrk(line, "\r\n");
+		if(end)
+			*end = '\0';
+		char *last = line + strlen(line);
+		while(last > line && (last[-1] == ' ' || last[-1] == '\t'))
+			*--last = '\0';
+		if(strcmp(line, "disable_cdvd=1") == 0)
+			return 1;
+
+		if(!end)
+			break;
+		line = end + 1;
+	}
+
+	return 0;
 }
 
 void loadHddModules()
