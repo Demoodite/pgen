@@ -102,6 +102,13 @@
    | -----------                                                            |
    | PGEN can be loaded from memory card by using Free MC Boot.             |
    |                                                                        |
+   | To skip CD/DVD initialization on consoles with a faulty disc reader,  |
+   | create a text file named "pgen.cfg" in the root of Memory Card 1       |
+   | (mc0:) containing the line "disable_cdvd=1". This disables CD/DVD ROM  |
+   | access; ROMs must be loaded from another device. Without this setting, |
+   | CD/DVD support remains enabled. A sample config is in                  |
+   | ps2/pgen.cfg.example.                                                   |
+   |                                                                        |
    | HDD (Hard Disk Drive)                                                  |
    | ---------------------                                                  |
    | PGEN can be loaded from a HDD installed in your PS2, and can load roms |
